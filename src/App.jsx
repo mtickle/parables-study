@@ -1,72 +1,468 @@
-import React, { useState } from 'react';
-import { HashRouter, Routes, Route, Link } from 'react-router-dom';
-import { Activity, Rocket, Info, Home as HomeIcon } from 'lucide-react';
-import { ErrorBoundary } from '@components/ErrorBoundary';
+import { useState, useMemo, useEffect } from "react";
+import parablesData from "./data/parables.json";
 
-function Home() {
-  const [count, setCount] = useState(0);
-  const appName = import.meta.env.VITE_APP_NAME || "Vite + React";
+const STORAGE_KEY = "youth-parables-read-ids";
 
-  return (
-    <div className="relative z-10 text-center">
-      <div className="inline-flex items-center justify-center p-2 bg-slate-800 rounded-lg mb-6 border border-slate-700">
-        <Activity className="w-4 h-4 text-green-500 animate-pulse mr-2" />
-        <span className="text-xs font-mono text-slate-400">SYSTEM ONLINE</span>
-      </div>
+const CATEGORY_COLORS = {
+  1: "from-amber-400 to-orange-400",
+  2: "from-emerald-400 to-teal-400",
+  3: "from-sky-400 to-blue-400",
+  4: "from-rose-400 to-pink-400",
+  5: "from-violet-400 to-purple-400",
+  6: "from-lime-400 to-emerald-400",
+  7: "from-orange-400 to-red-400",
+  8: "from-cyan-400 to-indigo-400",
+};
 
-      <h1 className="text-4xl font-black mb-2 bg-gradient-to-r from-cyan-400 to-violet-500 bg-clip-text text-transparent">
-        {appName}
-      </h1>
-      
-      <p className="text-slate-400 mb-8 text-lg">
-        Zero config. Maximum speed. <br/>
-        <span className="text-sm opacity-50">Tailwind v4 + Vite + GitHub Actions + Router</span>
-      </p>
+const CATEGORY_BADGES = {
+  1: "bg-amber-50 text-amber-700 border-amber-200",
+  2: "bg-emerald-50 text-emerald-700 border-emerald-200",
+  3: "bg-sky-50 text-sky-700 border-sky-200",
+  4: "bg-rose-50 text-rose-700 border-rose-200",
+  5: "bg-violet-50 text-violet-700 border-violet-200",
+  6: "bg-lime-50 text-lime-700 border-lime-200",
+  7: "bg-orange-50 text-orange-700 border-orange-200",
+  8: "bg-cyan-50 text-cyan-700 border-cyan-200",
+};
 
-      <button 
-        onClick={() => setCount(c => c + 1)}
-        className="flex items-center justify-center gap-2 w-full py-3 px-6 bg-white text-slate-950 font-bold rounded-lg transition-all hover:bg-cyan-50 hover:scale-[1.02] active:scale-[0.98] mb-4"
-      >
-        <Rocket className="w-5 h-5" />
-        Deployments Count: {count}
-      </button>
-
-      <Link to="/about" className="inline-flex items-center gap-2 text-cyan-400 hover:text-cyan-300 transition-colors">
-        <Info className="w-4 h-4" />
-        View About Page
-      </Link>
-    </div>
-  );
-}
-
-function About() {
-  return (
-    <div className="relative z-10 text-center">
-      <h2 className="text-2xl font-bold mb-4 text-white">About This App</h2>
-      <p className="text-slate-400 mb-8">This route was rendered perfectly using HashRouter, which guarantees it will not break when deployed to GitHub Pages.</p>
-      <Link to="/" className="inline-flex items-center gap-2 text-violet-400 hover:text-violet-300 transition-colors">
-        <HomeIcon className="w-4 h-4" />
-        Back to Home
-      </Link>
-    </div>
-  );
-}
+const GOSPELS = ["All", "Matthew", "Mark", "Luke"];
 
 export default function App() {
+  const [search, setSearch] = useState("");
+  const [selectedGospel, setSelectedGospel] = useState("All");
+  const [selectedCategory, setSelectedCategory] = useState("All");
+  const [activeParable, setActiveParable] = useState(null);
+  const [readIds, setReadIds] = useState(() => {
+    try {
+      const saved = localStorage.getItem(STORAGE_KEY);
+      return saved ? JSON.parse(saved) : [];
+    } catch {
+      return [];
+    }
+  });
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(readIds));
+    } catch {
+      // ignore storage errors
+    }
+  }, [readIds]);
+
+  // Prevent background scrolling when modal is open on mobile
+  useEffect(() => {
+    document.body.style.overflow = activeParable ? "hidden" : "";
+    return () => {
+      document.body.style.overflow = "";
+    };
+  }, [activeParable]);
+
+  const categories = useMemo(() => {
+    const map = new Map();
+    parablesData.forEach((p) => {
+      if (!map.has(p.categoryId)) {
+        map.set(p.categoryId, {
+          id: p.categoryId,
+          romanNumeral: p.romanNumeral,
+          name: p.category,
+        });
+      }
+    });
+    return Array.from(map.values());
+  }, []);
+
+  const filteredParables = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return parablesData.filter((p) => {
+      const matchesGospel =
+        selectedGospel === "All" || p.gospel === selectedGospel;
+      const matchesCat =
+        selectedCategory === "All" || p.categoryId === Number(selectedCategory);
+      const matchesSearch =
+        !q ||
+        p.title.toLowerCase().includes(q) ||
+        p.reference.toLowerCase().includes(q) ||
+        p.mainPoint.toLowerCase().includes(q) ||
+        p.takeaway.toLowerCase().includes(q);
+      return matchesGospel && matchesCat && matchesSearch;
+    });
+  }, [search, selectedGospel, selectedCategory]);
+
+  const toggleRead = (id, e) => {
+    if (e) e.stopPropagation();
+    setReadIds((prev) =>
+      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
+    );
+  };
+
+  const pickRandom = () => {
+    const pool = filteredParables.length > 0 ? filteredParables : parablesData;
+    const random = pool[Math.floor(Math.random() * pool.length)];
+    setActiveParable(random);
+  };
+
+  const progressPct = Math.round((readIds.length / parablesData.length) * 100);
+
+  const getBibleUrl = (ref) =>
+    `https://www.biblegateway.com/passage/?search=${encodeURIComponent(
+      ref
+    )}&version=ESV`;
+
   return (
-    <ErrorBoundary>
-      <div className="min-h-screen bg-slate-950 flex items-center justify-center text-white p-4">
-        <div className="bg-slate-900 border border-slate-800 rounded-2xl p-8 max-w-md w-full shadow-2xl relative overflow-hidden">
-          <div className="absolute top-0 right-0 -mr-16 -mt-16 w-64 h-64 rounded-full bg-cyan-500 blur-3xl opacity-10 pointer-events-none"></div>
-          <div className="absolute bottom-0 left-0 -ml-16 -mb-16 w-64 h-64 rounded-full bg-violet-500 blur-3xl opacity-10 pointer-events-none"></div>
-          <HashRouter>
-            <Routes>
-              <Route path="/" element={<Home />} />
-              <Route path="/about" element={<About />} />
-            </Routes>
-          </HashRouter>
+    <div className="min-h-screen bg-slate-50 text-slate-900 selection:bg-indigo-100 selection:text-indigo-900">
+      {/* Top Header */}
+      <header className="sticky top-0 z-20 border-b border-slate-200/80 bg-white/90 backdrop-blur-md">
+        <div className="mx-auto max-w-4xl px-4 py-3.5 sm:py-4">
+          <div className="flex items-center justify-between gap-3">
+            <div>
+              <h1 className="text-xl font-black tracking-tight text-slate-900 sm:text-2xl">
+                Parables<span className="text-indigo-600">42</span>
+              </h1>
+              <p className="text-xs font-medium text-slate-500">
+                All 42 parables of Jesus, at a glance
+              </p>
+            </div>
+
+            <button
+              onClick={pickRandom}
+              className="flex min-h-[40px] items-center gap-1.5 rounded-full bg-indigo-600 px-4 py-2 text-sm font-bold text-white shadow-md shadow-indigo-600/20 transition active:scale-95 hover:bg-indigo-500"
+            >
+              <svg
+                className="h-4 w-4"
+                fill="none"
+                viewBox="0 0 24 24"
+                stroke="currentColor"
+                strokeWidth={2.2}
+              >
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"
+                />
+              </svg>
+              Random
+            </button>
+          </div>
+
+          {/* Progress Bar */}
+          <div className="mt-3 flex items-center gap-3">
+            <div className="h-2.5 flex-1 overflow-hidden rounded-full bg-slate-200">
+              <div
+                className="h-full rounded-full bg-gradient-to-r from-indigo-500 via-sky-500 to-emerald-500 transition-all duration-300"
+                style={{ width: `${progressPct}%` }}
+              />
+            </div>
+            <span className="shrink-0 text-xs font-bold tabular-nums text-slate-600">
+              {readIds.length}/{parablesData.length} read
+            </span>
+          </div>
+
+          {/* Search & Gospel Pills */}
+          <div className="mt-3 flex flex-col gap-2 sm:flex-row sm:items-center">
+            <div className="relative flex-1">
+              <svg
+                className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"
+                fill="none"
+                viewBox="0 0 24 24"
+                stroke="currentColor"
+                strokeWidth={2}
+              >
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  d="M21 21l-4.35-4.35m1.85-5.15a7 7 0 11-14 0 7 7 0 0114 0z"
+                />
+              </svg>
+              <input
+                type="text"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Search title, verse, or topic..."
+                className="w-full rounded-xl border border-slate-200 bg-slate-50 py-2.5 pl-10 pr-3 text-base text-slate-900 placeholder-slate-400 outline-none transition focus:border-indigo-500 focus:bg-white focus:ring-2 focus:ring-indigo-100 sm:text-sm"
+              />
+            </div>
+
+            <div className="flex gap-1.5 overflow-x-auto pb-0.5 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:pb-0">
+              {GOSPELS.map((g) => (
+                <button
+                  key={g}
+                  onClick={() => setSelectedGospel(g)}
+                  className={`min-h-[38px] shrink-0 rounded-xl px-3.5 py-2 text-xs font-bold transition active:scale-95 ${
+                    selectedGospel === g
+                      ? "bg-slate-900 text-white shadow-sm"
+                      : "bg-slate-100 text-slate-600 hover:bg-slate-200 hover:text-slate-900"
+                  }`}
+                >
+                  {g}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Category Horizontal Scroll */}
+          <div className="mt-2.5 flex gap-1.5 overflow-x-auto pb-1 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+            <button
+              onClick={() => setSelectedCategory("All")}
+              className={`min-h-[32px] shrink-0 rounded-full border px-3.5 py-1 text-xs font-semibold transition active:scale-95 ${
+                selectedCategory === "All"
+                  ? "border-indigo-600 bg-indigo-50 text-indigo-700"
+                  : "border-slate-200 bg-white text-slate-600 hover:border-slate-300"
+              }`}
+            >
+              All Topics
+            </button>
+            {categories.map((cat) => (
+              <button
+                key={cat.id}
+                onClick={() => setSelectedCategory(String(cat.id))}
+                className={`min-h-[32px] shrink-0 rounded-full border px-3.5 py-1 text-xs font-semibold transition active:scale-95 ${
+                  selectedCategory === String(cat.id)
+                    ? "border-indigo-600 bg-indigo-50 text-indigo-700"
+                    : "border-slate-200 bg-white text-slate-600 hover:border-slate-300"
+                }`}
+              >
+                {cat.romanNumeral}. {cat.name}
+              </button>
+            ))}
+          </div>
         </div>
-      </div>
-    </ErrorBoundary>
+      </header>
+
+      {/* Main Card Grid */}
+      <main className="mx-auto max-w-4xl px-4 py-5 sm:py-6">
+        {filteredParables.length === 0 ? (
+          <div className="rounded-2xl border border-slate-200 bg-white p-10 text-center shadow-sm">
+            <p className="text-sm font-semibold text-slate-700">
+              No parables match that filter.
+            </p>
+            <button
+              onClick={() => {
+                setSearch("");
+                setSelectedGospel("All");
+                setSelectedCategory("All");
+              }}
+              className="mt-3 rounded-full bg-slate-900 px-4 py-2 text-xs font-bold text-white hover:bg-slate-800"
+            >
+              Reset Filters
+            </button>
+          </div>
+        ) : (
+          <div className="grid gap-3.5 sm:grid-cols-2">
+            {filteredParables.map((p) => {
+              const isRead = readIds.includes(p.id);
+              return (
+                <article
+                  key={p.id}
+                  onClick={() => setActiveParable(p)}
+                  className={`group relative cursor-pointer overflow-hidden rounded-2xl border p-4 shadow-sm transition active:scale-[0.985] ${
+                    isRead
+                      ? "border-emerald-200 bg-emerald-50/40"
+                      : "border-slate-200/90 bg-white hover:border-slate-300 hover:shadow-md"
+                  }`}
+                >
+                  {/* Top Accent Strip */}
+                  <div
+                    className={`absolute inset-x-0 top-0 h-1.5 bg-gradient-to-r ${
+                      CATEGORY_COLORS[p.categoryId]
+                    }`}
+                  />
+
+                  <div className="flex items-start justify-between gap-2 pt-1.5">
+                    <div className="min-w-0">
+                      <span
+                        className={`inline-block rounded-md border px-2 py-0.5 text-[11px] font-bold tracking-wide ${
+                          CATEGORY_BADGES[p.categoryId]
+                        }`}
+                      >
+                        #{p.id} · {p.reference}
+                      </span>
+                      <h2 className="mt-2 text-base font-extrabold leading-snug text-slate-900 transition group-hover:text-indigo-600">
+                        {p.title}
+                      </h2>
+                    </div>
+
+                    <button
+                      onClick={(e) => toggleRead(p.id, e)}
+                      aria-label={isRead ? "Mark unread" : "Mark read"}
+                      className={`-mr-1 -mt-1 flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition ${
+                        isRead ? "hover:bg-emerald-100" : "hover:bg-slate-100"
+                      }`}
+                    >
+                      <span
+                        className={`flex h-7 w-7 items-center justify-center rounded-full border-2 transition ${
+                          isRead
+                            ? "border-emerald-500 bg-emerald-500 text-white"
+                            : "border-slate-300 bg-white text-transparent"
+                        }`}
+                      >
+                        <svg
+                          className="h-4 w-4"
+                          fill="none"
+                          viewBox="0 0 24 24"
+                          stroke="currentColor"
+                          strokeWidth={3}
+                        >
+                          <path
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                            d="M5 13l4 4L19 7"
+                          />
+                        </svg>
+                      </span>
+                    </button>
+                  </div>
+
+                  <p className="mt-2 line-clamp-2 text-sm leading-relaxed text-slate-600">
+                    {p.mainPoint}
+                  </p>
+
+                  <div className="mt-3 flex items-center justify-between text-[11px] font-medium text-slate-500">
+                    <span className="truncate pr-2">
+                      {p.romanNumeral}. {p.category}
+                    </span>
+                    <span className="shrink-0 font-bold text-indigo-600">
+                      Open →
+                    </span>
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+        )}
+
+        {/* Attribution Footer */}
+        <footer className="mt-10 border-t border-slate-200 py-6 text-center text-xs text-slate-500">
+          Based on{" "}
+          <span className="font-medium text-slate-700">
+            Parables at a Glance
+          </span>{" "}
+          by{" "}
+          <a
+            href="https://peacewithgodbible.com"
+            target="_blank"
+            rel="noreferrer"
+            className="font-semibold text-indigo-600 underline underline-offset-2 hover:text-indigo-500"
+          >
+            Peace with God
+          </a>
+          . Read each passage in your own Bible.
+        </footer>
+      </main>
+
+      {/* Detail Modal / Mobile Bottom Sheet */}
+      {activeParable && (
+        <div
+          onClick={() => setActiveParable(null)}
+          className="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/40 p-0 backdrop-blur-xs sm:items-center sm:p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="relative max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-t-3xl border border-slate-200 bg-white shadow-2xl sm:rounded-3xl"
+          >
+            <div
+              className={`sticky top-0 z-10 h-2 w-full bg-gradient-to-r ${
+                CATEGORY_COLORS[activeParable.categoryId]
+              }`}
+            />
+
+            <div className="p-5 pb-8 sm:p-6">
+              {/* Mobile drag handle indicator */}
+              <div className="mx-auto mb-4 h-1 w-10 rounded-full bg-slate-200 sm:hidden" />
+
+              <div className="flex items-start justify-between gap-4">
+                <div>
+                  <span className="text-xs font-bold uppercase tracking-wider text-indigo-600">
+                    {activeParable.romanNumeral}. {activeParable.category}
+                  </span>
+                  <h2 className="mt-1 text-2xl font-black tracking-tight text-slate-900">
+                    {activeParable.title}
+                  </h2>
+                  <p className="mt-1 text-sm font-semibold text-slate-500">
+                    Parable #{activeParable.id} · {activeParable.reference}
+                  </p>
+                </div>
+
+                <button
+                  onClick={() => setActiveParable(null)}
+                  className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-slate-100 text-slate-500 transition hover:bg-slate-200 hover:text-slate-900"
+                  aria-label="Close"
+                >
+                  <svg
+                    className="h-5 w-5"
+                    fill="none"
+                    viewBox="0 0 24 24"
+                    stroke="currentColor"
+                    strokeWidth={2}
+                  >
+                    <path
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      d="M6 18L18 6M6 6l12 12"
+                    />
+                  </svg>
+                </button>
+              </div>
+
+              <div className="mt-5 space-y-3.5">
+                <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4">
+                  <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                    Main Point
+                  </p>
+                  <p className="mt-1.5 text-base leading-relaxed text-slate-800">
+                    {activeParable.mainPoint}
+                  </p>
+                </div>
+
+                <div className="rounded-2xl border border-indigo-200 bg-indigo-50 p-4">
+                  <p className="text-[11px] font-bold uppercase tracking-wider text-indigo-600">
+                    Take It With You
+                  </p>
+                  <p className="mt-1.5 text-base font-bold leading-relaxed text-slate-900">
+                    {activeParable.takeaway}
+                  </p>
+                </div>
+              </div>
+
+              <div className="mt-6 flex flex-col gap-2.5 sm:flex-row">
+                <a
+                  href={getBibleUrl(activeParable.reference)}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="flex min-h-[48px] flex-1 items-center justify-center gap-2 rounded-xl bg-slate-900 px-4 py-3 text-sm font-bold text-white shadow-sm transition hover:bg-slate-800 active:scale-[0.98]"
+                >
+                  Read {activeParable.reference}
+                  <svg
+                    className="h-4 w-4"
+                    fill="none"
+                    viewBox="0 0 24 24"
+                    stroke="currentColor"
+                    strokeWidth={2.2}
+                  >
+                    <path
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      d="M14 3h7m0 0v7m0-7L10 14"
+                    />
+                  </svg>
+                </a>
+
+                <button
+                  onClick={() => toggleRead(activeParable.id)}
+                  className={`flex min-h-[48px] flex-1 items-center justify-center gap-2 rounded-xl border px-4 py-3 text-sm font-bold transition active:scale-[0.98] ${
+                    readIds.includes(activeParable.id)
+                      ? "border-emerald-300 bg-emerald-50 text-emerald-700 hover:bg-emerald-100"
+                      : "border-slate-300 bg-white text-slate-800 hover:bg-slate-50"
+                  }`}
+                >
+                  {readIds.includes(activeParable.id)
+                    ? "✓ Marked as Read"
+                    : "Mark as Read"}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
   );
 }
