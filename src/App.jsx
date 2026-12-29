@@ -1,7 +1,7 @@
 import { useState, useMemo, useEffect } from "react";
 import parablesData from "./data/parables.json";
 
-const STORAGE_KEY = "youth-parables-read-ids";
+const STORAGE_KEY = "youth-parables-favorite-ids";
 
 const CATEGORY_COLORS = {
   1: "from-amber-400 to-orange-400",
@@ -31,8 +31,9 @@ export default function App() {
   const [search, setSearch] = useState("");
   const [selectedGospel, setSelectedGospel] = useState("All");
   const [selectedCategory, setSelectedCategory] = useState("All");
+  const [showFavoritesOnly, setShowFavoritesOnly] = useState(false);
   const [activeParable, setActiveParable] = useState(null);
-  const [readIds, setReadIds] = useState(() => {
+  const [favoriteIds, setFavoriteIds] = useState(() => {
     try {
       const saved = localStorage.getItem(STORAGE_KEY);
       return saved ? JSON.parse(saved) : [];
@@ -43,11 +44,11 @@ export default function App() {
 
   useEffect(() => {
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(readIds));
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(favoriteIds));
     } catch {
       // ignore storage errors
     }
-  }, [readIds]);
+  }, [favoriteIds]);
 
   // Prevent background scrolling when modal is open on mobile
   useEffect(() => {
@@ -74,6 +75,7 @@ export default function App() {
   const filteredParables = useMemo(() => {
     const q = search.trim().toLowerCase();
     return parablesData.filter((p) => {
+      const matchesFav = !showFavoritesOnly || favoriteIds.includes(p.id);
       const matchesGospel =
         selectedGospel === "All" || p.gospel === selectedGospel;
       const matchesCat =
@@ -84,13 +86,19 @@ export default function App() {
         p.reference.toLowerCase().includes(q) ||
         p.mainPoint.toLowerCase().includes(q) ||
         p.takeaway.toLowerCase().includes(q);
-      return matchesGospel && matchesCat && matchesSearch;
+      return matchesFav && matchesGospel && matchesCat && matchesSearch;
     });
-  }, [search, selectedGospel, selectedCategory]);
+  }, [
+    search,
+    selectedGospel,
+    selectedCategory,
+    showFavoritesOnly,
+    favoriteIds,
+  ]);
 
-  const toggleRead = (id, e) => {
+  const toggleFavorite = (id, e) => {
     if (e) e.stopPropagation();
-    setReadIds((prev) =>
+    setFavoriteIds((prev) =>
       prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
     );
   };
@@ -100,8 +108,6 @@ export default function App() {
     const random = pool[Math.floor(Math.random() * pool.length)];
     setActiveParable(random);
   };
-
-  const progressPct = Math.round((readIds.length / parablesData.length) * 100);
 
   const getBibleUrl = (ref) =>
     `https://www.biblegateway.com/passage/?search=${encodeURIComponent(
@@ -116,11 +122,8 @@ export default function App() {
           <div className="flex items-center justify-between gap-3">
             <div>
               <h1 className="text-xl font-black tracking-tight text-slate-900 sm:text-2xl">
-                Parables<span className="text-indigo-600">42</span>
+                The <span className="text-indigo-600">42</span> Parables Study
               </h1>
-              <p className="text-xs font-medium text-slate-500">
-                All 42 parables of Jesus, at a glance
-              </p>
             </div>
 
             <button
@@ -144,20 +147,7 @@ export default function App() {
             </button>
           </div>
 
-          {/* Progress Bar */}
-          <div className="mt-3 flex items-center gap-3">
-            <div className="h-2.5 flex-1 overflow-hidden rounded-full bg-slate-200">
-              <div
-                className="h-full rounded-full bg-gradient-to-r from-indigo-500 via-sky-500 to-emerald-500 transition-all duration-300"
-                style={{ width: `${progressPct}%` }}
-              />
-            </div>
-            <span className="shrink-0 text-xs font-bold tabular-nums text-slate-600">
-              {readIds.length}/{parablesData.length} read
-            </span>
-          </div>
-
-          {/* Search & Gospel Pills */}
+          {/* Search & Gospel / Favorites Pills */}
           <div className="mt-3 flex flex-col gap-2 sm:flex-row sm:items-center">
             <div className="relative flex-1">
               <svg
@@ -183,6 +173,30 @@ export default function App() {
             </div>
 
             <div className="flex gap-1.5 overflow-x-auto pb-0.5 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:pb-0">
+              <button
+                onClick={() => setShowFavoritesOnly((prev) => !prev)}
+                className={`flex min-h-[38px] shrink-0 items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold transition active:scale-95 ${
+                  showFavoritesOnly
+                    ? "bg-rose-500 text-white shadow-sm"
+                    : "bg-slate-100 text-slate-600 hover:bg-slate-200 hover:text-slate-900"
+                }`}
+              >
+                <svg
+                  className="h-3.5 w-3.5"
+                  viewBox="0 0 24 24"
+                  fill={showFavoritesOnly ? "currentColor" : "none"}
+                  stroke="currentColor"
+                  strokeWidth={2.2}
+                >
+                  <path
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    d="M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-6.364-6.364L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z"
+                  />
+                </svg>
+                Saved{favoriteIds.length > 0 ? ` (${favoriteIds.length})` : ""}
+              </button>
+
               {GOSPELS.map((g) => (
                 <button
                   key={g}
@@ -233,13 +247,16 @@ export default function App() {
         {filteredParables.length === 0 ? (
           <div className="rounded-2xl border border-slate-200 bg-white p-10 text-center shadow-sm">
             <p className="text-sm font-semibold text-slate-700">
-              No parables match that filter.
+              {showFavoritesOnly && favoriteIds.length === 0
+                ? "No favorites saved yet. Tap the heart on any parable to save it here."
+                : "No parables match that filter."}
             </p>
             <button
               onClick={() => {
                 setSearch("");
                 setSelectedGospel("All");
                 setSelectedCategory("All");
+                setShowFavoritesOnly(false);
               }}
               className="mt-3 rounded-full bg-slate-900 px-4 py-2 text-xs font-bold text-white hover:bg-slate-800"
             >
@@ -249,16 +266,12 @@ export default function App() {
         ) : (
           <div className="grid gap-3.5 sm:grid-cols-2">
             {filteredParables.map((p) => {
-              const isRead = readIds.includes(p.id);
+              const isFav = favoriteIds.includes(p.id);
               return (
                 <article
                   key={p.id}
                   onClick={() => setActiveParable(p)}
-                  className={`group relative cursor-pointer overflow-hidden rounded-2xl border p-4 shadow-sm transition active:scale-[0.985] ${
-                    isRead
-                      ? "border-emerald-200 bg-emerald-50/40"
-                      : "border-slate-200/90 bg-white hover:border-slate-300 hover:shadow-md"
-                  }`}
+                  className="group relative cursor-pointer overflow-hidden rounded-2xl border border-slate-200/90 bg-white p-4 shadow-sm transition active:scale-[0.985] hover:border-slate-300 hover:shadow-md"
                 >
                   {/* Top Accent Strip */}
                   <div
@@ -282,33 +295,29 @@ export default function App() {
                     </div>
 
                     <button
-                      onClick={(e) => toggleRead(p.id, e)}
-                      aria-label={isRead ? "Mark unread" : "Mark read"}
+                      onClick={(e) => toggleFavorite(p.id, e)}
+                      aria-label={
+                        isFav ? "Remove from favorites" : "Add to favorites"
+                      }
                       className={`-mr-1 -mt-1 flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition ${
-                        isRead ? "hover:bg-emerald-100" : "hover:bg-slate-100"
+                        isFav
+                          ? "text-rose-500 hover:bg-rose-50"
+                          : "text-slate-300 hover:bg-slate-100 hover:text-rose-400"
                       }`}
                     >
-                      <span
-                        className={`flex h-7 w-7 items-center justify-center rounded-full border-2 transition ${
-                          isRead
-                            ? "border-emerald-500 bg-emerald-500 text-white"
-                            : "border-slate-300 bg-white text-transparent"
-                        }`}
+                      <svg
+                        className="h-5 w-5"
+                        viewBox="0 0 24 24"
+                        fill={isFav ? "currentColor" : "none"}
+                        stroke="currentColor"
+                        strokeWidth={2}
                       >
-                        <svg
-                          className="h-4 w-4"
-                          fill="none"
-                          viewBox="0 0 24 24"
-                          stroke="currentColor"
-                          strokeWidth={3}
-                        >
-                          <path
-                            strokeLinecap="round"
-                            strokeLinejoin="round"
-                            d="M5 13l4 4L19 7"
-                          />
-                        </svg>
-                      </span>
+                        <path
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          d="M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-6.364-6.364L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z"
+                        />
+                      </svg>
                     </button>
                   </div>
 
@@ -447,16 +456,33 @@ export default function App() {
                 </a>
 
                 <button
-                  onClick={() => toggleRead(activeParable.id)}
+                  onClick={() => toggleFavorite(activeParable.id)}
                   className={`flex min-h-[48px] flex-1 items-center justify-center gap-2 rounded-xl border px-4 py-3 text-sm font-bold transition active:scale-[0.98] ${
-                    readIds.includes(activeParable.id)
-                      ? "border-emerald-300 bg-emerald-50 text-emerald-700 hover:bg-emerald-100"
+                    favoriteIds.includes(activeParable.id)
+                      ? "border-rose-300 bg-rose-50 text-rose-600 hover:bg-rose-100"
                       : "border-slate-300 bg-white text-slate-800 hover:bg-slate-50"
                   }`}
                 >
-                  {readIds.includes(activeParable.id)
-                    ? "✓ Marked as Read"
-                    : "Mark as Read"}
+                  <svg
+                    className="h-4 w-4"
+                    viewBox="0 0 24 24"
+                    fill={
+                      favoriteIds.includes(activeParable.id)
+                        ? "currentColor"
+                        : "none"
+                    }
+                    stroke="currentColor"
+                    strokeWidth={2.2}
+                  >
+                    <path
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      d="M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-6.364-6.364L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z"
+                    />
+                  </svg>
+                  {favoriteIds.includes(activeParable.id)
+                    ? "Saved"
+                    : "Save Favorite"}
                 </button>
               </div>
             </div>
